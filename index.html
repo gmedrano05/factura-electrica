@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculadora de Factura</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f6f7fb; }
+    .card { border: 0; border-radius: 14px; }
+    pre { background: #0b1020; color: #d1d5db; padding: 14px; border-radius: 12px; overflow:auto; max-height: 420px; }
+    .hint { font-size: 12px; color:#6b7280; }
+    .kpi { border: 1px solid rgba(0,0,0,.06); border-radius: 14px; padding: 12px; background: white; }
+    .kpi .label { color:#6b7280; font-size:12px; }
+    .kpi .value { font-weight:700; font-size: 18px; }
+    .soft { background:#eef2ff; color:#3730a3; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+    /* estilo tipo “Conceptos Gravados” */
+    .cg-title { font-weight:700; font-size:13px; color:#111827; }
+    .cg-table { width:100%; font-size: 13px; }
+    .cg-table td { padding: 3px 0; }
+    .cg-table td:first-child { color:#374151; }
+    .cg-table td:last-child { text-align:right; font-variant-numeric: tabular-nums; }
+    .cg-hr { border-top: 1px solid rgba(0,0,0,.12); margin: 8px 0; }
+    .cg-sub { font-weight:800; }
+    .cg-muted { color:#6b7280; font-size:12px; }
+  </style>
+</head>
+<body>
+<div class="container py-4" style="max-width: 1100px;">
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <div>
+      <h1 class="h3 mb-1">Calculadora de Facturas electricas en El Salvador</h1>
+      <div class="text-muted">
+        <!--Frontend (HTML) + FastAPI (local). Endpoint:--> <span class="badge soft mono"></span>
+      </div>
+    </div>
+    <span class="badge text-bg-dark mono" id="apiBadge"></span>
+  </div>
+
+  <div class="row g-3">
+    <!-- FORM -->
+    <div class="col-lg-5">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="h5 mb-3">Datos</h2>
+
+          <div class="row g-2">
+            <div class="col-7">
+              <label class="form-label">Distribuidora</label>
+              <input id="distribuidora" class="form-control" value="CAESS" />
+              <div class="hint"></div>
+            </div>
+            <div class="col-5">
+              <label class="form-label">IVA</label>
+              <input id="iva" class="form-control" value="13%" disabled />
+              <div class="hint"></div>
+            </div>
+          </div>
+
+          <hr class="my-3"/>
+
+          <div class="mb-2">
+            <label class="form-label">Tarifa (Opción)</label>
+            <select id="opcion" class="form-select">
+              <option value="1">1 - Residencial</option>
+              <option value="2">2 - Uso General</option>
+              <option value="3">3 - Alumbrado Público</option>
+              <option value="4">4 - Mediana / Gran Demanda (Medición Horaria)</option>
+              <option value="5">5 - Mediana Demanda (Medición de Potencia)</option>
+            </select>
+          </div>
+
+          <!-- SUB OPCION -->
+          <div id="subWrap" class="mb-2 d-none">
+            <label class="form-label">Sub-opción</label>
+            <select id="sub" class="form-select"></select>
+            <div class="hint" id="subHint"></div>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label">Fecha inicio de Facturación</label>
+              <input id="fecha_inicio" class="form-control" placeholder="dd/mm/yyyy" value="04/12/2025" />
+            </div>
+            <div class="col-6">
+              <label class="form-label">Fecha fin de Facturación</label>
+              <input id="fecha_fin" class="form-control" placeholder="dd/mm/yyyy" value="03/01/2026" />
+            </div>
+          </div>
+
+          <!-- CONSUMO / DEMANDA -->
+          <div id="consumoWrap" class="mb-2">
+            <label class="form-label">Consumo (kWh)</label>
+            <input id="consumo_kwh" type="number" step="0.01" class="form-control" value="120" />
+          </div>
+
+          <div id="demandaWrap" class="mb-2 d-none">
+            <label class="form-label">Demanda leída o facturada</label>
+            <input id="demanda" type="number" step="0.01" class="form-control" value="14.01" />
+          </div>
+
+          <!-- HORARIA: LECTURAS -->
+          <div id="horariaWrap" class="d-none">
+            <div class="alert alert-light border small mb-2">
+              <div class="fw-semibold">Lecturas (Medición Horaria)</div>
+              <div class="text-muted">Ingrese Actual y Anterior para RESTO / PUNTA / VALLE.</div>
+            </div>
+
+            <div class="row g-2">
+              <div class="col-4">
+                <label class="form-label">RESTO Actual</label>
+                <input id="resto_actual" type="number" step="0.01" class="form-control" value="1000" />
+              </div>
+              <div class="col-4">
+                <label class="form-label">RESTO Anterior</label>
+                <input id="resto_anterior" type="number" step="0.01" class="form-control" value="0" />
+              </div>
+              <div class="col-4 d-flex align-items-end">
+                <span class="hint">kWh</span>
+              </div>
+
+              <div class="col-4">
+                <label class="form-label">PUNTA Actual</label>
+                <input id="punta_actual" type="number" step="0.01" class="form-control" value="800" />
+              </div>
+              <div class="col-4">
+                <label class="form-label">PUNTA Anterior</label>
+                <input id="punta_anterior" type="number" step="0.01" class="form-control" value="0" />
+              </div>
+              <div class="col-4 d-flex align-items-end">
+                <span class="hint">kWh</span>
+              </div>
+
+              <div class="col-4">
+                <label class="form-label">VALLE Actual</label>
+                <input id="valle_actual" type="number" step="0.01" class="form-control" value="700" />
+              </div>
+              <div class="col-4">
+                <label class="form-label">VALLE Anterior</label>
+                <input id="valle_anterior" type="number" step="0.01" class="form-control" value="0" />
+              </div>
+              <div class="col-4 d-flex align-items-end">
+                <span class="hint">kWh</span>
+              </div>
+            </div>
+
+            <div class="row g-2 mt-1">
+              <div class="col-6">
+                <label class="form-label">Multiplicador</label>
+                <input id="multiplicador" type="number" step="0.0001" class="form-control" value="1" />
+              </div>
+              <div class="col-6">
+                <label class="form-label">Pérdidas de transformación</label>
+                <input id="perdidas" type="number" step="0.0001" class="form-control" value="1" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TASA -->
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <label class="form-label">Tasa municipal por poste</label>
+              <input id="tasa_municipal" type="number" step="0.01" class="form-control" value="2.10" />
+            </div>
+            <!-- ✅ checkbox solo para 4/5 -->
+            <div class="col-6 d-flex align-items-end" id="tasaIvaWrap">
+              <div class="form-check">
+                <input id="tasa_con_iva" class="form-check-input" type="checkbox" />
+                <label class="form-check-label">Tasa ya incluye IVA</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- FACTOR POTENCIA (solo 4/5) -->
+          <div id="fpWrap" class="row g-2 mt-2">
+            <div class="col-6">
+              <div class="form-check">
+                <input id="aplica_fp" class="form-check-input" type="checkbox" />
+                <label class="form-check-label">Aplica factor de potencia</label>
+              </div>
+              <div class="hint">Si está marcado, solicitará FP.</div>
+            </div>
+            <div class="col-6">
+              <label class="form-label">FP</label>
+              <input id="fp" type="number" step="0.0001" class="form-control" value="0.95" disabled />
+              <div class="hint">Ej: 0.95 / 0.88 / 0.72</div>
+            </div>
+          </div>
+
+          <button id="btnCalcular" class="btn btn-primary w-100 mt-3">
+            Calcular
+          </button>
+
+          <div id="msg" class="mt-3 small text-muted"></div>
+        </div>
+      </div>
+
+      <div class="text-muted small mt-2">
+        <!--Tip: si lo abrís con doble click y falla, probá servirlo con:-->
+        <span class="mono"></span>
+      </div>
+    </div>
+
+    <!-- RESULTADOS -->
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <h2 class="h5 mb-2">Resultado</h2>
+          <div id="pretty" class="mb-3"></div>
+          <div id="avisoLegal" class="alert alert-warning small mt-3 d-none">
+  <div class="fw-semibold mb-1">Aviso importante</div>
+  <div>
+    Los valores mostrados son referenciales y pueden variar por centavos debido a redondeos,
+    decimales o a los motores de cálculo utilizados por cada distribuidora eléctrica.
+    Si su factura presenta diferencias significativas, consulte directamente con su
+    distribuidora a través de sus canales oficiales.
+  </div>
+  <div class="mt-2">
+    Distribuidoras oficiales:
+    <a href="https://www.caess.com.sv" target="_blank">CAESS</a> ·
+    <a href="https://www.delsur.com.sv" target="_blank">DELSUR</a> ·
+    <a href="https://www.eeo.com.sv" target="_blank">EEO</a> ·
+    <a href="https://www.aesclesa.com" target="_blank">CLESA</a>
+  </div>
+</div>
+
+
+          <pre id="json" class="d-none"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const $ = (id) => document.getElementById(id);
+
+  const API_BASE = "http://127.0.0.1:8000";
+  $("apiBadge").textContent = "API: " + API_BASE;
+
+  const IVA_RATE = 0.13;
+  const IVA_MUL = 1 + IVA_RATE;
+
+  const money = (v) => {
+    const n = Number(v ?? 0);
+    return n.toLocaleString("es-SV", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const num = (id) => Number(($(id).value ?? "").toString().trim() || 0);
+  const str = (id) => ($(id).value ?? "").toString();
+
+  const SUBS_4 = [
+    { value: "1", label: "1 - MD BT (Medición Horaria)" },
+    { value: "2", label: "2 - MD MT (Medición Horaria)" },
+    { value: "3", label: "3 - GD BT (Medición Horaria)" },
+    { value: "4", label: "4 - GD MT (Medición Horaria)" },
+  ];
+
+  const SUBS_5 = [
+    { value: "1", label: "1 - MD BT (Medición de Potencia)" },
+    { value: "2", label: "2 - MD MT (Medición de Potencia)" },
+  ];
+
+  function setSubOptions(list, hintText) {
+    $("sub").innerHTML = list.map(o => `<option value="${o.value}">${o.label}</option>`).join("");
+    $("subHint").textContent = hintText || "";
+  }
+
+  function refreshUI() {
+    const opcion = str("opcion");
+
+    if (opcion === "4") {
+      $("subWrap").classList.remove("d-none");
+      setSubOptions(SUBS_4, "Seleccioná el segmento horario (MD/GD, BT/MT).");
+    } else if (opcion === "5") {
+      $("subWrap").classList.remove("d-none");
+      setSubOptions(SUBS_5, "Seleccioná el segmento de potencia (MD BT/MT).");
+    } else {
+      $("subWrap").classList.add("d-none");
+    }
+
+    if (opcion === "4") {
+      $("horariaWrap").classList.remove("d-none");
+      $("demandaWrap").classList.remove("d-none");
+      $("consumoWrap").classList.add("d-none");
+    } else {
+      $("horariaWrap").classList.add("d-none");
+      $("consumoWrap").classList.remove("d-none");
+      if (opcion === "5") $("demandaWrap").classList.remove("d-none");
+      else $("demandaWrap").classList.add("d-none");
+    }
+
+    // FP solo 4/5
+    const fpAplica = (opcion === "4" || opcion === "5");
+    $("fpWrap").classList.toggle("d-none", !fpAplica);
+    if (!fpAplica) {
+      $("aplica_fp").checked = false;
+      $("fp").disabled = true;
+    }
+
+    // Checkbox tasa solo 4/5
+    $("tasaIvaWrap").classList.toggle("d-none", !fpAplica);
+    if (!fpAplica) {
+      $("tasa_con_iva").checked = true; // 1/2/3 siempre con IVA
+    }
+  }
+
+  $("opcion").addEventListener("change", refreshUI);
+  refreshUI();
+
+  $("aplica_fp").addEventListener("change", () => {
+    $("fp").disabled = !$("aplica_fp").checked;
+    if (!$("aplica_fp").checked) $("fp").value = "0.95";
+  });
+
+  function buscarEscenario2(data) {
+    return (
+      data["escenario_2_congelado_2024_menor_300kwh"] ??
+      data["escenario_2_congelado_2024_<300kwh"] ??
+      data["escenario_2_congelado_2024_<300kwh>"] ??
+      null
+    );
+  }
+
+  // ✅ NUEVO: nombre dinámico de la tarifa (lo que pediste)
+  function getTarifaLabelUI() {
+    const select = $("opcion");
+    const optText = (select.options[select.selectedIndex]?.text || "").trim();
+
+    // limpia el "1 - " o "4 - "
+    const limpio = optText.replace(/^\d+\s*-\s*/i, "").trim();
+
+    // para 1/2/3 lo quieres como "Tarifa (X)"
+    return `Tarifa (${limpio})`;
+  }
+
+  // ✅ NUEVO: para 4/5 preferimos lo que venga de la API (segmento),
+  // si no viene, usamos el label del select/sub.
+  function getTarifaLabel(data, payload) {
+    const opcion = (payload?.opcion || "").toString();
+
+    if (opcion === "1" || opcion === "2" || opcion === "3") {
+      return getTarifaLabelUI();
+    }
+
+    // si la API trae segmento (ej: "GD MT MEDICION HORARIA"), úsalo
+    if (data && data.segmento) {
+      return `Tarifa (${String(data.segmento).trim()})`;
+    }
+
+    // fallback: texto del select
+    return getTarifaLabelUI();
+  }
+
+  function cardConceptosBasicos(titulo, d) {
+    return `
+      <div class="card shadow-sm mb-2">
+        <div class="card-body">
+          <div class="d-flex align-items-center justify-content-between">
+            <div class="fw-semibold">${titulo}</div>
+            <span class="badge text-bg-secondary">Con IVA</span>
+          </div>
+          <div class="cg-hr"></div>
+          <div class="cg-title mb-1">Conceptos Gravados</div>
+          <table class="cg-table">
+            <tr><td>Cargo de Distribución</td><td>$${money(d.distribucion_con_iva)}</td></tr>
+            <tr><td>Costo por tasa municipal por poste</td><td>$${money(d.tasa_municipal)}</td></tr>
+            <tr><td>Cargo de Comercialización</td><td>$${money(d.comercializacion_con_iva)}</td></tr>
+            <tr><td>Cargo por Energía</td><td>$${money(d.energia_con_iva)}</td></tr>
+          </table>
+          <div class="cg-hr"></div>
+          <table class="cg-table">
+            <tr class="cg-sub"><td>SUB-TOTAL</td><td>$${money(d.subtotal)}</td></tr>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  // ------------------ Helpers IVA 4/5 ------------------
+  function totGet(tot, base, fallback=0) {
+    if (!tot) return fallback;
+    if (tot[base] !== undefined && tot[base] !== null) return tot[base];
+    const alts = {
+      "total_sin_iva": ["total_siniva","subtotal_sin_iva"],
+      "iva_total": ["iva","iva_tot"],
+      "total_con_iva": ["total","total_iva","total_coniva"]
+    };
+    for (const k of (alts[base] || [])) {
+      if (tot[k] !== undefined && tot[k] !== null) return tot[k];
+    }
+    return fallback;
+  }
+
+  function pickAny(det, keys) {
+    for (const k of keys) {
+      if (det && det[k] !== undefined && det[k] !== null) return det[k];
+    }
+    return null;
+  }
+
+  function getSinIva(det, base, extraKeys=[]) {
+    const keys = [
+      `${base}_sin_iva`,
+      base,
+      ...extraKeys
+    ];
+    const v = pickAny(det, keys);
+    return (v === null) ? 0 : v;
+  }
+
+  function getConIva(det, base, extraKeysSin=[], extraKeysCon=[]) {
+    const vCon = pickAny(det, [`${base}_con_iva`, ...extraKeysCon]);
+    if (vCon !== null) return vCon;
+    const vSin = getSinIva(det, base, extraKeysSin);
+    return Number(vSin) * IVA_MUL;
+  }
+
+  // ✅ SOLO CAMBIO INTERNO: ahora el badge oscuro (tipo) se pone dinámico con getTarifaLabel(...)
+  function renderConceptos(data, rowsSpec, checkboxTasaConIva, badgeTipo, payload) {
+    const det = data.detalle || {};
+    const tot = data.totales || {};
+
+    const tasaYaTraeIva = !!checkboxTasaConIva;
+    const mostrarConIvaEnFilas = tasaYaTraeIva;
+    const rows = [];
+
+    for (const r of rowsSpec) {
+      const val = mostrarConIvaEnFilas
+        ? getConIva(det, r.base, r.extraSin || [], r.extraCon || [])
+        : getSinIva(det, r.base, r.extraSin || []);
+      rows.push({ label: r.label, val });
+    }
+
+    const sumFilas = rows.reduce((acc, x) => acc + Number(x.val ?? 0), 0);
+
+    const totalSin = totGet(tot, "total_sin_iva", sumFilas);
+    const ivaTotal = totGet(tot, "iva_total", Number(totalSin) * IVA_RATE);
+    const totalCon = totGet(tot, "total_con_iva", Number(totalSin) + Number(ivaTotal));
+
+    const tipoDinamico = getTarifaLabel(data, payload);
+
+    const header = `
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <span class="badge text-bg-dark">${tipoDinamico.replaceAll("_"," ")}</span>
+        ${data.segmento ? `<span class="badge soft">${data.segmento}</span>` : ``}
+        ${data.distribuidora ? `<span class="badge text-bg-secondary">${data.distribuidora}</span>` : ``}
+        ${data.dias_total ? `<span class="badge text-bg-light text-dark">Días facturados: ${data.dias_total}</span>` : ``}
+        <span class="badge ${mostrarConIvaEnFilas ? "text-bg-secondary" : "text-bg-light text-dark"}">
+          ${mostrarConIvaEnFilas ? "Valores CON IVA" : "Valores SIN IVA"}
+        </span>
+      </div>
+    `;
+
+    return `
+      ${header}
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <div class="cg-title mb-1">Conceptos Gravados</div>
+
+          <table class="cg-table">
+            ${rows.map(r => `<tr><td>${r.label}</td><td>$${money(r.val)}</td></tr>`).join("")}
+          </table>
+
+          <div class="cg-hr"></div>
+
+          <table class="cg-table">
+            ${
+              mostrarConIvaEnFilas
+                ? `<tr class="cg-sub"><td>SUB-TOTAL (CON IVA)</td><td>$${money(totGet(tot,"total_con_iva", sumFilas))}</td></tr>`
+                : `
+                  <tr class="cg-sub"><td>SUB-TOTAL (SIN IVA)</td><td>$${money(totalSin)}</td></tr>
+                  <tr><td class="cg-muted">IVA</td><td>$${money(ivaTotal)}</td></tr>
+                  <tr class="cg-sub"><td>SUB-TOTAL (CON IVA)</td><td>$${money(totalCon)}</td></tr>
+                `
+            }
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHorariaConceptos(data, checkboxTasaConIva, payload) {
+    const det = data.detalle || {};
+
+    const rowsSpec = [
+      { label: "Cargo de Distribución Potencia", base: "cargo_distribucion_potencia" },
+      { label: "Costo por tasa municipal por poste", base: "tasa_municipal", type: "tasa" },
+      { label: "Cargo de Comercialización", base: "cargo_comercializacion" },
+
+      { label: "Cargo por Energía Punta", base: "energia_punta" },
+      { label: "Cargo por Energía Resto", base: "energia_resto" },
+      { label: "Cargo por Energía Valle", base: "energia_valle" },
+    ];
+
+    const fpSin = pickAny(det, ["factor_potencia_sin_iva","cargo_fp_sin_iva","factor_potencia","cargo_fp"]);
+    const fpCon = pickAny(det, ["factor_potencia_con_iva","cargo_fp_con_iva"]);
+    const fpExists = (fpSin !== null && Number(fpSin) !== 0) || (fpCon !== null && Number(fpCon) !== 0);
+
+    if (fpExists) {
+      rowsSpec.push({
+        label: "Factor de Potencia",
+        base: "factor_potencia",
+        extraSin: ["cargo_fp_sin_iva","cargo_fp","factor_potencia_sin_iva"],
+        extraCon: ["cargo_fp_con_iva","factor_potencia_con_iva"]
+      });
+    }
+
+    return renderConceptos(
+      data,
+      rowsSpec,
+      checkboxTasaConIva,
+      "mediana_gran_demanda_horaria",
+      payload
+    );
+  }
+
+  function renderPotenciaConceptos(data, checkboxTasaConIva, payload) {
+    const det = data.detalle || {};
+
+    const rowsSpec = [
+      { label: "Cargo de Distribución Potencia", base: "cargo_distribucion_potencia", extraSin: ["cargo_potencia_sin_iva","cargo_distribucion_sin_iva"], extraCon: ["cargo_potencia_con_iva","cargo_distribucion_con_iva"] },
+      { label: "Costo por tasa municipal por poste", base: "tasa_municipal", type: "tasa" },
+      { label: "Cargo de Comercialización", base: "cargo_comercializacion", extraSin: ["cargo_comercial_sin_iva"], extraCon: ["cargo_comercial_con_iva"] },
+
+      {
+        label: "Cargo por Energía Bloque",
+        base: "cargo_energia_bloque",
+        extraSin: ["cargo_por_energia_bloque_sin_iva","cargo_energia_sin_iva","energia_sin_iva","cargo_energia_bloque","cargo_energia","energia"],
+        extraCon: ["cargo_por_energia_bloque_con_iva","cargo_energia_con_iva","energia_con_iva","cargo_energia_bloque_con_iva","cargo_energia_bloque","cargo_energia","energia"]
+      },
+    ];
+
+    const fpSin = pickAny(det, ["factor_potencia_sin_iva","cargo_fp_sin_iva","factor_potencia","cargo_fp"]);
+    const fpCon = pickAny(det, ["factor_potencia_con_iva","cargo_fp_con_iva"]);
+    const fpExists = (fpSin !== null && Number(fpSin) !== 0) || (fpCon !== null && Number(fpCon) !== 0);
+
+    if (fpExists) {
+      rowsSpec.push({
+        label: "Factor de Potencia",
+        base: "factor_potencia",
+        extraSin: ["cargo_fp_sin_iva","cargo_fp","factor_potencia_sin_iva"],
+        extraCon: ["cargo_fp_con_iva","factor_potencia_con_iva"]
+      });
+    }
+
+    return renderConceptos(
+      data,
+      rowsSpec,
+      checkboxTasaConIva,
+      "mediana_demanda_potencia",
+      payload
+    );
+  }
+
+  function renderDetalleTotales(data) {
+    const det = data.detalle || {};
+    const tot = data.totales || {};
+
+    const titulo = `
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <span class="badge text-bg-dark">${(data.tipo || "resultado").toString().replaceAll("_"," ")}</span>
+        ${data.segmento ? `<span class="badge soft">${data.segmento}</span>` : ``}
+        ${data.distribuidora ? `<span class="badge text-bg-secondary">${data.distribuidora}</span>` : ``}
+        ${data.dias_total ? `<span class="badge text-bg-light text-dark">Días facturados: ${data.dias_total}</span>` : ``}
+      </div>
+    `;
+
+    const rows = [];
+    const pick = (label, keys) => {
+      for (const k of keys) {
+        if (det[k] !== undefined && det[k] !== null) return { label, value: det[k] };
+      }
+      return null;
+    };
+
+    const candidates = [
+      pick("Cargo Distribución Potencia", ["cargo_distribucion_potencia_sin_iva","cargo_distribucion","cargo_distribucion_sin_iva"]),
+      pick("Cargo Comercialización", ["cargo_comercializacion_sin_iva","cargo_comercializacion"]),
+      pick("Energía Punta", ["energia_punta_sin_iva"]),
+      pick("Energía Resto", ["energia_resto_sin_iva"]),
+      pick("Energía Valle", ["energia_valle_sin_iva"]),
+      pick("Cargo por Energía", ["cargo_energia_sin_iva","energia_sin_iva"]),
+      pick("Factor de Potencia", ["factor_potencia_sin_iva","cargo_fp_sin_iva","cargo_fp"]),
+      (det.tasa_municipal_con_iva !== undefined ? { label:"Tasa municipal (con IVA)", value: det.tasa_municipal_con_iva } : null),
+      (det.tasa_municipal_sin_iva !== undefined ? { label:"Tasa municipal (sin IVA)", value: det.tasa_municipal_sin_iva } : null),
+    ].filter(Boolean);
+
+    candidates.forEach(x => rows.push(x));
+
+    const totalSin = tot.total_sin_iva ?? undefined;
+    const ivaTot = tot.iva_total ?? undefined;
+    const totalCon = tot.total_con_iva ?? undefined;
+
+    return `
+      <div class="card shadow-sm">
+        <div class="card-body">
+          ${titulo}
+          <div class="row small">
+            ${rows.map(r => `
+              <div class="col-7 text-muted">${r.label}</div>
+              <div class="col-5 text-end">$${money(r.value)}</div>
+            `).join("")}
+
+            <div class="col-12"><hr class="my-2"/></div>
+
+            ${totalSin !== undefined ? `
+              <div class="col-7 fw-semibold">Total sin IVA</div>
+              <div class="col-5 text-end fw-semibold">$${money(totalSin)}</div>
+            ` : ``}
+
+            ${ivaTot !== undefined ? `
+              <div class="col-7 text-muted">IVA total</div>
+              <div class="col-5 text-end">$${money(ivaTot)}</div>
+            ` : ``}
+
+            ${totalCon !== undefined ? `
+              <div class="col-7 fw-semibold">Total con IVA</div>
+              <div class="col-5 text-end fw-semibold">$${money(totalCon)}</div>
+            ` : ``}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildPayload() {
+    const opcion = str("opcion");
+    const fpAplica = (opcion === "4" || opcion === "5");
+    const basico = (opcion === "1" || opcion === "2" || opcion === "3");
+
+    const payload = {
+      distribuidora: str("distribuidora"),
+      opcion,
+      sub: (opcion === "4" || opcion === "5") ? str("sub") : null,
+
+      fecha_inicio: str("fecha_inicio"),
+      fecha_fin: str("fecha_fin"),
+
+      consumo_kwh: null,
+      demanda: null,
+
+      tasa_municipal: num("tasa_municipal"),
+
+      // 1/2/3 siempre con IVA
+      tasa_con_iva: basico ? true : $("tasa_con_iva").checked,
+
+      // horaria:
+      resto_actual: null, resto_anterior: null,
+      punta_actual: null, punta_anterior: null,
+      valle_actual: null, valle_anterior: null,
+      multiplicador: 1.0,
+      perdidas: 1.0,
+
+      // fp:
+      aplica_fp: fpAplica ? $("aplica_fp").checked : false,
+      fp: (fpAplica && $("aplica_fp").checked) ? Number(str("fp")) : null
+    };
+
+    if (basico) payload.consumo_kwh = num("consumo_kwh");
+
+    if (opcion === "5") {
+      payload.consumo_kwh = num("consumo_kwh");
+      payload.demanda = num("demanda");
+    }
+
+    if (opcion === "4") {
+      payload.demanda = num("demanda");
+      payload.resto_actual = num("resto_actual");
+      payload.resto_anterior = num("resto_anterior");
+      payload.punta_actual = num("punta_actual");
+      payload.punta_anterior = num("punta_anterior");
+      payload.valle_actual = num("valle_actual");
+      payload.valle_anterior = num("valle_anterior");
+      payload.multiplicador = Number(str("multiplicador") || "1");
+      payload.perdidas = Number(str("perdidas") || "1");
+    }
+
+    return payload;
+  }
+
+  $("btnCalcular").addEventListener("click", async () => {
+    $("msg").textContent = "Calculando...";
+    $("pretty").innerHTML = "";
+    $("json").textContent = "";
+
+    const payload = buildPayload();
+
+    try {
+      const r = await fetch(API_BASE + "/calcular", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await r.json();
+      $("json").textContent = JSON.stringify(data, null, 2);
+
+      let pretty = "";
+
+      // 1/2/3
+      if (data.escenario_1_vigente) {
+        const e1 = data.escenario_1_vigente;
+        const e2 = buscarEscenario2(data);
+
+        // ✅ CAMBIO: ahora el “Tipo” es dinámico según la tarifa seleccionada
+        const tipoDinamico = getTarifaLabel(data, payload);
+
+        pretty += `<div class="kpi mb-2">
+          <div class="label">Tipo</div>
+          <div class="value">${tipoDinamico}</div>
+        </div>`;
+
+        pretty += cardConceptosBasicos("Escenario 1: Factura con tarifa vigente", e1);
+        if (e2) pretty += cardConceptosBasicos("Escenario 2: Factura si tu promedio de enero a marzo en 2024 fue menor a 300 kWh", e2);
+
+      } else if ((data.tipo || "").toString().includes("potencia") || (data.segmento || "").toString().toUpperCase().includes("POTENCIA")) {
+        // Opción 5 (Potencia)
+        pretty = renderPotenciaConceptos(data, !!payload.tasa_con_iva, payload);
+
+      } else if (
+        (data.tipo || "").toString().includes("horaria") ||
+        (data.segmento || "").toString().toUpperCase().includes("HORARIA") ||
+        (data.detalle && (data.detalle.energia_punta_sin_iva !== undefined || data.detalle.energia_punta_con_iva !== undefined))
+      ) {
+        // Opción 4 (Horaria)
+        pretty = renderHorariaConceptos(data, !!payload.tasa_con_iva, payload);
+
+      } else if (data.detalle || data.totales || data.tipo) {
+        pretty = renderDetalleTotales(data);
+
+      } else if (data.error) {
+        pretty = `<div class="alert alert-danger"><b>Error:</b> ${data.error}</div>`;
+
+      } else {
+        pretty = `<div class="alert alert-warning">No reconocí la estructura para “formatear bonito”. Revisá el JSON.</div>`;
+      }
+
+      $("pretty").innerHTML = pretty;
+      $("msg").textContent = r.ok ? "Listo ✅" : "La API respondió con error (mirá el JSON).";
+      const aviso = $("avisoLegal");
+      if (aviso) aviso.classList.remove("d-none");
+
+
+    } catch (e) {
+      $("msg").textContent = "Error conectando a la API. ¿Está corriendo Uvicorn en 127.0.0.1:8000?";
+      $("pretty").innerHTML = `<div class="alert alert-danger">
+        No se pudo conectar a la API. Abrí <span class="mono">http://127.0.0.1:8000/docs</span> para confirmar que está arriba.
+      </div>`;
+    }
+  });
+});
+</script>
+</body>
+</html>
